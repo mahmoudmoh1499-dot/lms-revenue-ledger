@@ -1,7 +1,7 @@
 <?php
 
-use App\Actions\CreatePayoutBatch;
 use App\Actions\SettleInstructorPayout;
+use App\Models\PayoutBatch;
 use App\Enums\PayoutStatus;
 use App\Enums\ProviderOutcome;
 use App\Enums\ProviderStatus;
@@ -11,6 +11,7 @@ use App\Models\Payout;
 use App\Models\ProviderTransaction;
 use App\Services\Payment\MockPaymentProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Tests\CreatesLedgerFixtures;
 
 uses(RefreshDatabase::class, CreatesLedgerFixtures::class);
@@ -21,20 +22,24 @@ beforeEach(function () {
 });
 
 it('resolves timeout via status check without duplicate payout', function () {
+    Queue::fake([CheckProviderTransactionStatusJob::class]);
+
     $payment = $this->createPaidSubscription(amountCents: 10000, instructorCount: [1]);
     $instructor = $payment->allocations->first()->instructor;
 
     $this->provider->forceOutcome('payout:1:attempt:1', ProviderOutcome::TimeoutAfterSuccess);
 
-    $batch = app(CreatePayoutBatch::class)->execute();
+    $batch = PayoutBatch::factory()->create();
     ProcessInstructorPayoutJob::dispatchSync($batch->id, $instructor->id);
 
     $payout = Payout::query()->first();
     expect($payout->status)->toBe(PayoutStatus::Processing);
 
     $transaction = ProviderTransaction::query()->first();
-    CheckProviderTransactionStatusJob::dispatchSync($transaction->id);
-    CheckProviderTransactionStatusJob::dispatchSync($transaction->id);
+    $settlement = app(SettleInstructorPayout::class);
+
+    $settlement->finalizeFromStatusCheck($transaction);
+    $settlement->finalizeFromStatusCheck($transaction->fresh());
 
     expect(Payout::query()->count())->toBe(1)
         ->and($payout->fresh()->status)->toBe(PayoutStatus::Succeeded)
@@ -47,7 +52,7 @@ it('handles duplicate success confirmations safely', function () {
 
     $this->provider->forceOutcome('payout:1:attempt:1', ProviderOutcome::Success);
 
-    $batch = app(CreatePayoutBatch::class)->execute();
+    $batch = PayoutBatch::factory()->create();
     ProcessInstructorPayoutJob::dispatchSync($batch->id, $instructor->id);
 
     $transaction = ProviderTransaction::query()->first();

@@ -16,7 +16,7 @@ it('allocates platform cut and splits instructor pool equally', function () {
     $payment = $this->createPaidSubscription(amountCents: 10000, instructorCount: [3]);
 
     expect($payment->allocations)->toHaveCount(3)
-        ->and($payment->allocations->sum('amount_cents'))->toBe(699);
+        ->and($payment->allocations->sum('amount_cents'))->toBe(6999);
 });
 
 it('is idempotent when allocation runs twice for the same payment', function () {

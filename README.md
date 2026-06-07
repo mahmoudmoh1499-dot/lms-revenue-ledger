@@ -4,7 +4,7 @@ Career 180 hiring quest submission — the money core for an LMS that allocates 
 
 ## Stack
 
-- Laravel 11
+- Laravel 11 on **PHP 8.4** (via Sail — avoids PHP 8.5 PDO deprecation noise with Laravel 11)
 - Filament v3 (read-only instructor dashboard)
 - Pest
 - MySQL + Redis (via Laravel Sail)
@@ -18,6 +18,12 @@ cp .env.example .env
 ./vendor/bin/sail artisan migrate
 ./vendor/bin/sail artisan db:seed
 ./vendor/bin/sail artisan make:filament-user
+```
+
+If Sail reports **permission denied** on `storage/logs` or Pest cache, run once:
+
+```bash
+./vendor/bin/sail root-shell -c 'chown -R sail:sail storage bootstrap/cache vendor/pestphp/pest/.temp'
 ```
 
 Filament admin: `http://localhost/admin`
